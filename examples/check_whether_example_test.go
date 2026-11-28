@@ -3,29 +3,11 @@ package examples
 import (
 	"context"
 	"fmt"
+	"io"
 
 	verity "github.com/verity-bdd/verity-bdd"
+	"github.com/verity-bdd/verity-bdd/verity_reporting/console_reporter"
 )
-
-type checkExampleActor struct {
-	ctx  context.Context
-	name string
-}
-
-func (a checkExampleActor) Context() context.Context { return a.ctx }
-func (a checkExampleActor) Name() string             { return a.name }
-func (a checkExampleActor) WhoCan(...verity.Ability) verity.Actor {
-	return a
-}
-func (checkExampleActor) AbilityTo(verity.Ability) (verity.Ability, error) { return nil, nil }
-func (checkExampleActor) Has(...verity.Fact)                               {}
-func (a checkExampleActor) AttemptsTo(activities ...verity.Activity) {
-	for _, activity := range activities {
-		if err := activity.PerformAs(a.ctx, a); err != nil {
-			panic(err)
-		}
-	}
-}
 
 type printActivity string
 
@@ -37,8 +19,14 @@ func (a printActivity) PerformAs(context.Context, verity.Actor) error {
 }
 
 func ExampleCheckWhether() {
-	actor := checkExampleActor{ctx: context.Background(), name: "Ava"}
+	reporter := console_reporter.NewConsoleReporter()
+	reporter.SetOutput(io.Discard)
 
+	testCtx := &exampleTestContext{name: "ExampleCheckWhether"}
+	test := verity.NewVerityTest(testCtx, verity.Scene{Reporter: reporter})
+	defer testCtx.RunCleanups()
+
+	actor := test.ActorCalled("Ava")
 	actor.AttemptsTo(
 		verity.CheckWhether(verity.QuestionAbout("whether Ava is signed in", func(_ context.Context, actor verity.Actor) (bool, error) {
 			return actor.Name() == "Ava", nil
