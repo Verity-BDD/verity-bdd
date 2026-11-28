@@ -21,11 +21,13 @@ func TestAllureReporterExample_GeneratesReportFiles(t *testing.T) {
 	reporter := allure_reporter.NewAllureReporterWithDir(resultsDir)
 
 	test := verity.NewVerityTest(t, verity.Scene{
-		Context:     context.Background(),
-		Reporter:    reporter,
-		Description: "Demonstrates Allure requirement metadata",
-		Links: []verity.Link{
-			{Name: "Example requirement", URL: "https://requirements.example/allure", Type: "requirement"},
+		Context:  context.Background(),
+		Reporter: reporter,
+		ReportMeta: verity.ReportMeta{
+			Description: "Demonstrates Allure requirement metadata",
+			Links: []verity.Link{
+				{Name: "Example requirement", URL: "https://requirements.example/allure", Type: "requirement"},
+			},
 		},
 	})
 

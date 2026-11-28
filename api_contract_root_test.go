@@ -26,9 +26,11 @@ func TestRootAPIContractCompiles(t *testing.T) {
 	_ = actors
 
 	_ = verity.Scene{
-		Description: "Validates a requirement",
-		Links: []verity.Link{
-			{Name: "Requirement 42", URL: "https://requirements.example/42", Type: "requirement"},
+		ReportMeta: verity.ReportMeta{
+			Description: "Validates a requirement",
+			Links: []verity.Link{
+				{Name: "Requirement 42", URL: "https://requirements.example/42", Type: "requirement"},
+			},
 		},
 	}
 }

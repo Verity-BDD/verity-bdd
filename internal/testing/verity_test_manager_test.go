@@ -107,9 +107,11 @@ func TestSceneMetadataIsCopiedIntoTestResult(t *testing.T) {
 	})
 
 	test := NewVerityTest(mockTestContext, Scene{
-		Reporter:    mockReporter,
-		Description: "Verifies the requirement",
-		Links:       links,
+		Reporter: mockReporter,
+		ReportMeta: reporting.TestMetadata{
+			Description: "Verifies the requirement",
+			Links:       links,
+		},
 	})
 	links[0].Name = "mutated scene"
 

@@ -19,6 +19,9 @@ type Scene = internaltesting.Scene
 // Link identifies a requirement, ticket, or other related resource.
 type Link = reporting.Link
 
+// ReportMeta configures optional metadata included in test reports.
+type ReportMeta = reporting.TestMetadata
+
 // VerityTest manages the lifecycle of test actors and provides the TestContext API.
 // This interface serves as the main entry point for using the simplified testing approach.
 //

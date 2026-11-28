@@ -29,8 +29,7 @@ type Scene struct {
 	Context          context.Context
 	Reporter         reporting.Reporter
 	DefaultAbilities []DefaultAbilityFactory
-	Description      string
-	Links            []reporting.Link
+	ReportMeta       reporting.TestMetadata
 }
 
 // VerityTest manages the lifecycle of test actors and provides the TestContext API.
@@ -196,8 +195,8 @@ func NewVerityTest(t TestContext, scene Scene) VerityTest {
 		resolved.Reporter = scene.Reporter
 	}
 	resolved.DefaultAbilities = append(resolved.DefaultAbilities, scene.DefaultAbilities...)
-	resolved.Description = scene.Description
-	resolved.Links = append(resolved.Links, scene.Links...)
+	resolved.ReportMeta = scene.ReportMeta
+	resolved.ReportMeta.Links = append([]reporting.Link(nil), scene.ReportMeta.Links...)
 
 	var adapter *reporting.TestRunnerAdapter
 	if resolved.Reporter != nil {
@@ -220,8 +219,8 @@ func NewVerityTest(t TestContext, scene Scene) VerityTest {
 		testName:                testName,
 		defaultAbilityFactories: append([]DefaultAbilityFactory(nil), resolved.DefaultAbilities...),
 		metadata: reporting.TestMetadata{
-			Description: resolved.Description,
-			Links:       append([]reporting.Link(nil), resolved.Links...),
+			Description: resolved.ReportMeta.Description,
+			Links:       append([]reporting.Link(nil), resolved.ReportMeta.Links...),
 		},
 	}
 
