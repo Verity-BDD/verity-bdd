@@ -71,6 +71,8 @@ func TestIndependentFailedChecksContinue(t *testing.T) {
 }
 
 func TestWaitAndStopIfFailedStopsLaterActivities(t *testing.T) {
+	t.Parallel()
+
 	testContext := &failureModeTestContext{}
 	test := verity.NewVerityTest(testContext, verity.Scene{})
 	defer test.Shutdown()
@@ -102,6 +104,8 @@ func TestWaitAndStopIfFailedStopsLaterActivities(t *testing.T) {
 }
 
 func TestEnsureAfterStopsLaterActivities(t *testing.T) {
+	t.Parallel()
+
 	testContext := &failureModeTestContext{}
 	test := verity.NewVerityTest(testContext, verity.Scene{})
 	defer test.Shutdown()
