@@ -19,9 +19,8 @@ type Waiter[T any] interface {
 	// CheckingEvery sets how frequently the condition is re-evaluated.
 	// Defaults to 500ms.
 	CheckingEvery(time.Duration) Waiter[T]
-	// WithFailureMode configures how the actor handles a failed wait.
-	// Defaults to FailFast.
-	WithFailureMode(verity.FailureMode) Waiter[T]
+	// AndStopIfFailed makes a failed wait stop later activities.
+	AndStopIfFailed() Waiter[T]
 }
 
 type waiterAdapter[T any] struct {
@@ -39,8 +38,8 @@ func (a *waiterAdapter[T]) CheckingEvery(d time.Duration) Waiter[T] {
 	return a
 }
 
-func (a *waiterAdapter[T]) WithFailureMode(mode verity.FailureMode) Waiter[T] {
-	a.failureMode = mode
+func (a *waiterAdapter[T]) AndStopIfFailed() Waiter[T] {
+	a.failureMode = verity.FailFast
 	return a
 }
 
@@ -113,5 +112,8 @@ func UntilReceived[T any](ch <-chan T) ChannelReceiver[T] {
 //	    wait.Until(someQuestion, expectations.Equals("ready")).For(30*time.Second).CheckingEvery(1*time.Second),
 //	)
 func Until[T any](question verity.Question[T], expectation ensure.Expectation[T]) Waiter[T] {
-	return &waiterAdapter[T]{inner: internalwait.Until(question, expectation)}
+	return &waiterAdapter[T]{
+		inner:       internalwait.Until(question, expectation),
+		failureMode: verity.ErrorButContinue,
+	}
 }

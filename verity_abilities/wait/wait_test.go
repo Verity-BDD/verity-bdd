@@ -111,14 +111,24 @@ func TestPublicUntil_ChainedForAndCheckingEvery(t *testing.T) {
 	}
 }
 
-func TestPublicUntil_WithFailureModeUsesConfiguredMode(t *testing.T) {
+func TestPublicUntil_DefaultFailureModeContinues(t *testing.T) {
 	t.Parallel()
 	q := &staticQuestion[string]{value: "not ready"}
 
-	activity := wait.Until(q, verity_expectations.Equals("ready")).
-		WithFailureMode(core.NonCritical())
+	activity := wait.Until(q, verity_expectations.Equals("ready"))
 
 	if got := activity.FailureMode(); got != core.ErrorButContinue {
 		t.Fatalf("expected ErrorButContinue, got %v", got)
+	}
+}
+
+func TestPublicUntil_AndStopIfFailedIsFailFast(t *testing.T) {
+	t.Parallel()
+	q := &staticQuestion[string]{value: "not ready"}
+
+	activity := wait.Until(q, verity_expectations.Equals("ready")).AndStopIfFailed()
+
+	if got := activity.FailureMode(); got != core.FailFast {
+		t.Fatalf("expected FailFast, got %v", got)
 	}
 }

@@ -14,39 +14,32 @@ import (
 
 type failureModeTestContext struct {
 	errors int
-	logs   int
 }
 
 func (t *failureModeTestContext) Cleanup(func())        {}
 func (t *failureModeTestContext) Errorf(string, ...any) { t.errors++ }
-func (t *failureModeTestContext) FailNow()              { panic("FailNow must not be called") }
+func (t *failureModeTestContext) FailNow()              { panic("FailNow called") }
 func (t *failureModeTestContext) Failed() bool          { return t.errors > 0 }
 func (t *failureModeTestContext) Helper()               {}
-func (t *failureModeTestContext) Logf(string, ...any)   { t.logs++ }
+func (t *failureModeTestContext) Logf(string, ...any)   {}
 func (t *failureModeTestContext) Name() string          { return "failure-mode" }
 
-func TestConfiguredFailureModesContinueAttemptsTo(t *testing.T) {
+func TestIndependentFailedChecksContinue(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name       string
-		activity   verity.Activity
-		wantErrors int
-		wantLogs   int
+		name     string
+		activity verity.Activity
 	}{
 		{
-			name: "wait non-critical",
+			name: "wait until",
 			activity: wait.Until(answerable.ValueOf("not ready"), ve.Equals("ready")).
-				WithFailureMode(verity.NonCritical()).
 				For(time.Millisecond).
 				CheckingEvery(time.Millisecond),
-			wantErrors: 1,
 		},
 		{
-			name: "ensure optional",
-			activity: ensure.That(answerable.ValueOf("not ready"), ve.Equals("ready")).
-				WithFailureMode(verity.Optional()),
-			wantLogs: 1,
+			name:     "ensure that",
+			activity: ensure.That(answerable.ValueOf("not ready"), ve.Equals("ready")),
 		},
 	}
 
@@ -59,39 +52,79 @@ func TestConfiguredFailureModesContinueAttemptsTo(t *testing.T) {
 			actor := test.ActorCalled("Ava")
 			continued := false
 
-			actor.AttemptsTo(tt.activity, verity.Do("records a later activity", func(context.Context, verity.Actor) error {
-				continued = true
-				return nil
-			}))
+			actor.AttemptsTo(
+				tt.activity,
+				verity.Do("records the independent check", func(context.Context, verity.Actor) error {
+					continued = true
+					return nil
+				}),
+			)
 
 			if !continued {
-				t.Fatal("expected AttemptsTo to continue after configured failure")
+				t.Fatal("expected later independent activity to run")
 			}
-			if testContext.errors != tt.wantErrors {
-				t.Fatalf("expected %d errors, got %d", tt.wantErrors, testContext.errors)
-			}
-			if testContext.logs != tt.wantLogs {
-				t.Fatalf("expected %d logs, got %d", tt.wantLogs, testContext.logs)
+			if testContext.errors != 1 {
+				t.Fatalf("expected one recorded failure, got %d", testContext.errors)
 			}
 		})
 	}
 }
 
-func TestWaitAndEnsurePreserveDefaultFailureModes(t *testing.T) {
-	t.Parallel()
+func TestWaitAndStopIfFailedStopsLaterActivities(t *testing.T) {
+	testContext := &failureModeTestContext{}
+	test := verity.NewVerityTest(testContext, verity.Scene{})
+	defer test.Shutdown()
+	actor := test.ActorCalled("Ava")
+	continued := false
 
-	waitActivity := wait.Until(answerable.ValueOf("not ready"), ve.Equals("ready"))
-	if got := waitActivity.FailureMode(); got != verity.FailFast {
-		t.Fatalf("wait default changed: got %v, want FailFast", got)
-	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected fail-fast wait to call FailNow")
+		}
+		if continued {
+			t.Fatal("expected fail-fast wait to stop later activity")
+		}
+		if testContext.errors != 1 {
+			t.Fatalf("expected one recorded failure, got %d", testContext.errors)
+		}
+	}()
 
-	ensureActivity := ensure.That(answerable.ValueOf("not ready"), ve.Equals("ready"))
-	if got := ensureActivity.FailureMode(); got != verity.ErrorButContinue {
-		t.Fatalf("ensure default changed: got %v, want ErrorButContinue", got)
-	}
+	actor.AttemptsTo(
+		wait.Until(answerable.ValueOf("not ready"), ve.Equals("ready")).
+			For(time.Millisecond).
+			CheckingEvery(time.Millisecond).
+			AndStopIfFailed(),
+		verity.Do("records the independent check", func(context.Context, verity.Actor) error {
+			continued = true
+			return nil
+		}),
+	)
+}
 
-	delayedEnsure := ensureActivity.After(time.Second)
-	if got := delayedEnsure.FailureMode(); got != verity.FailFast {
-		t.Fatalf("delayed ensure default changed: got %v, want FailFast", got)
-	}
+func TestEnsureAfterStopsLaterActivities(t *testing.T) {
+	testContext := &failureModeTestContext{}
+	test := verity.NewVerityTest(testContext, verity.Scene{})
+	defer test.Shutdown()
+	actor := test.ActorCalled("Ava")
+	continued := false
+
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected delayed ensure to call FailNow")
+		}
+		if continued {
+			t.Fatal("expected delayed ensure to stop later activity")
+		}
+		if testContext.errors != 1 {
+			t.Fatalf("expected one recorded failure, got %d", testContext.errors)
+		}
+	}()
+
+	actor.AttemptsTo(
+		ensure.That(answerable.ValueOf("not ready"), ve.Equals("ready")).After(0),
+		verity.Do("records the independent check", func(context.Context, verity.Actor) error {
+			continued = true
+			return nil
+		}),
+	)
 }
