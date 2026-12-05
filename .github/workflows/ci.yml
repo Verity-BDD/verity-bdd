@@ -142,6 +142,9 @@ jobs:
     - name: Test release workflow contracts
       run: python3 -m unittest discover -s .github/scripts/release/tests -p 'test_*.py' -v
 
+    - name: Test mutation workflow contracts
+      run: python3 -m unittest discover -s .github/scripts/mutation/tests -p 'test_*.py' -v
+
     - name: Setup Go
       uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
       with:
