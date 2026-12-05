@@ -37,13 +37,13 @@ infrastructure failures separate; they are not silently reclassified as killed
 mutants. CI uploads every report that gomutants actually produces. A missing expected
 report is emitted as a workflow warning rather than replaced with invented data.
 
-## Known wait-package baseline risk
+## Wait-package baseline
 
-On current `main`, the full wait-package run is known to fail: it includes a LIVED
-`CheckingEvery` forwarding mutant, timed-out `For` forwarding mutants, and uncovered
-mutants. Open PR [#68](https://github.com/Verity-BDD/verity-bdd/pull/68) contains
-additional public wait forwarding regression tests and is the evidence source for
-this risk, but it is not assumed or promised to have merged. Consequently, a pull
-request that changes `verity_abilities/wait/**` must address the applicable baseline
-gaps before this 100% full-package gate can pass. Unrelated pull requests do not run
-the full wait-package baseline.
+PR [#68](https://github.com/Verity-BDD/verity-bdd/pull/68) merged into `main`
+with public regression coverage for wait forwarding. On that base, the full
+`verity_abilities/wait` mutation run reaches the required 100% efficacy: no covered,
+viable mutant remains LIVED. The JSON report can still list TIMED OUT or NOT COVERED
+mutants separately because they are not part of the efficacy denominator.
+
+The full wait-package gate runs only when a pull request changes
+`verity_abilities/wait/**`; unrelated pull requests run only the changed-code gate.

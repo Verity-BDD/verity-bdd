@@ -107,8 +107,12 @@ class MutationWorkflowContractTest(unittest.TestCase):
             "TIMED OUT",
             "NOT COVERED",
             "#68",
+            "merged into `main`",
+            "100% efficacy",
         ):
             self.assertIn(required, doc)
+        self.assertNotIn("Open PR [#68]", doc)
+        self.assertNotIn("is not assumed or promised to have merged", doc)
         self.assertIn("[**Mutation testing**](mutation-testing.md)", DOC_INDEX.read_text())
 
 
