@@ -12,6 +12,7 @@ Welcome to the comprehensive documentation for Verity-BDD - a Screenplay Pattern
 - [**Creating Custom Abilities**](abilities.md) - Complete guide to creating your own abilities
 - [**Examples & Patterns**](examples/) - Real-world examples and best practices
 - [**Templates**](templates/) - Ready-to-use templates for common tasks
+- [**Mutation testing**](mutation-testing.md) - Reproduce the scoped pull-request mutation gates
 
 ### 🔧 Advanced Topics
 - [**API Testing**](../README.md#http-api-testing) - HTTP API testing capabilities
