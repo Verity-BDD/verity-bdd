@@ -6,6 +6,7 @@ import (
 	"time"
 
 	verity "github.com/verity-bdd/verity-bdd"
+	"github.com/verity-bdd/verity-bdd/verity_abilities/take_notes"
 	"github.com/verity-bdd/verity-bdd/verity_abilities/wait"
 	expectations "github.com/verity-bdd/verity-bdd/verity_expectations"
 	"github.com/verity-bdd/verity-bdd/verity_expectations/ensure"
@@ -13,16 +14,21 @@ import (
 
 func TestWaitUntilAndStopIfFailedExample(t *testing.T) {
 	test := verity.NewVerityTestWithContext(context.Background(), t)
-	shopper := test.ActorCalled("Shopper")
+	fulfilmentCoordinator := test.ActorCalled("Fulfilment coordinator").WhoCan(take_notes.UsingEmptyNotepad())
 	shipmentStatus := verity.QuestionAbout("shipment status", func(context.Context, verity.Actor) (string, error) {
 		return "dispatched", nil
 	})
+	prepareDispatchedShipmentForDelivery := verity.TaskWhere(
+		"#actor prepares the dispatched shipment for delivery",
+		take_notes.TakeNoteOf(true).As("shipment prepared for delivery"),
+	)
 
-	shopper.AttemptsTo(
+	fulfilmentCoordinator.AttemptsTo(
 		wait.Until(shipmentStatus, expectations.Equals("dispatched")).
 			For(5*time.Second).
 			CheckingEvery(250*time.Millisecond).
 			AndStopIfFailed(),
-		ensure.That(shipmentStatus, expectations.Equals("dispatched")),
+		prepareDispatchedShipmentForDelivery,
+		ensure.That(take_notes.Note[bool]("shipment prepared for delivery"), expectations.Equals(true)),
 	)
 }
