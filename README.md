@@ -181,6 +181,8 @@ ensure.That(mapQuestion, expectations.ContainsKey("id"))
 
 Use `expectations.Satisfies` for custom validation. Dynamic factories such as `EqualsAnswerTo`, `ContainsSubstringAnswerTo`, `ContainsKeyAnswerTo`, `ArrayLengthEqualsAnswerTo`, the numeric `*AnswerTo` variants, and `SatisfiesAnswer` can evaluate another question or use the current context and actor.
 
+`ensure.That(...)` records a failed assertion and continues with later independent activities. `wait.Until(...)` does the same by default; add `.AndStopIfFailed()` when a failed wait must stop later activities. It can be combined with `For` and `CheckingEvery`.
+
 `ensure.That(...).After(duration)` delays once before evaluating. It does **not** poll. For polling, use the wait ability:
 
 ```go
