@@ -6,6 +6,7 @@ import (
 	"time"
 
 	verity "github.com/verity-bdd/verity-bdd"
+	"github.com/verity-bdd/verity-bdd/verity_abilities/take_notes"
 	"github.com/verity-bdd/verity-bdd/verity_abilities/wait"
 	answerable "github.com/verity-bdd/verity-bdd/verity_answerable"
 	ve "github.com/verity-bdd/verity-bdd/verity_expectations"
@@ -23,6 +24,15 @@ func (t *failureModeTestContext) Failed() bool          { return t.errors > 0 }
 func (t *failureModeTestContext) Helper()               {}
 func (t *failureModeTestContext) Logf(string, ...any)   {}
 func (t *failureModeTestContext) Name() string          { return "failure-mode" }
+
+const independentCheckNote = "independent check recorded"
+
+func recordIndependentCheck() verity.Task {
+	return verity.TaskWhere(
+		"#actor records the independent check",
+		take_notes.TakeNoteOf(true).As(independentCheckNote),
+	)
+}
 
 func TestIndependentFailedChecksContinue(t *testing.T) {
 	t.Parallel()
@@ -49,20 +59,14 @@ func TestIndependentFailedChecksContinue(t *testing.T) {
 			testContext := &failureModeTestContext{}
 			test := verity.NewVerityTest(testContext, verity.Scene{})
 			defer test.Shutdown()
-			actor := test.ActorCalled("Ava")
-			continued := false
+			actor := test.ActorCalled("Ava").WhoCan(take_notes.UsingEmptyNotepad())
 
 			actor.AttemptsTo(
 				tt.activity,
-				verity.Do("records the independent check", func(context.Context, verity.Actor) error {
-					continued = true
-					return nil
-				}),
+				recordIndependentCheck(),
+				ensure.That(take_notes.Note[bool](independentCheckNote), ve.Equals(true)),
 			)
 
-			if !continued {
-				t.Fatal("expected later independent activity to run")
-			}
 			if testContext.errors != 1 {
 				t.Fatalf("expected one recorded failure, got %d", testContext.errors)
 			}
@@ -76,14 +80,13 @@ func TestWaitAndStopIfFailedStopsLaterActivities(t *testing.T) {
 	testContext := &failureModeTestContext{}
 	test := verity.NewVerityTest(testContext, verity.Scene{})
 	defer test.Shutdown()
-	actor := test.ActorCalled("Ava")
-	continued := false
+	actor := test.ActorCalled("Ava").WhoCan(take_notes.UsingEmptyNotepad())
 
 	defer func() {
 		if recover() == nil {
 			t.Fatal("expected fail-fast wait to call FailNow")
 		}
-		if continued {
+		if _, err := take_notes.Note[bool](independentCheckNote).AnsweredBy(context.Background(), actor); err == nil {
 			t.Fatal("expected fail-fast wait to stop later activity")
 		}
 		if testContext.errors != 1 {
@@ -96,10 +99,7 @@ func TestWaitAndStopIfFailedStopsLaterActivities(t *testing.T) {
 			For(time.Millisecond).
 			CheckingEvery(time.Millisecond).
 			AndStopIfFailed(),
-		verity.Do("records the independent check", func(context.Context, verity.Actor) error {
-			continued = true
-			return nil
-		}),
+		recordIndependentCheck(),
 	)
 }
 
@@ -109,14 +109,13 @@ func TestEnsureAfterStopsLaterActivities(t *testing.T) {
 	testContext := &failureModeTestContext{}
 	test := verity.NewVerityTest(testContext, verity.Scene{})
 	defer test.Shutdown()
-	actor := test.ActorCalled("Ava")
-	continued := false
+	actor := test.ActorCalled("Ava").WhoCan(take_notes.UsingEmptyNotepad())
 
 	defer func() {
 		if recover() == nil {
 			t.Fatal("expected delayed ensure to call FailNow")
 		}
-		if continued {
+		if _, err := take_notes.Note[bool](independentCheckNote).AnsweredBy(context.Background(), actor); err == nil {
 			t.Fatal("expected delayed ensure to stop later activity")
 		}
 		if testContext.errors != 1 {
@@ -126,9 +125,6 @@ func TestEnsureAfterStopsLaterActivities(t *testing.T) {
 
 	actor.AttemptsTo(
 		ensure.That(answerable.ValueOf("not ready"), ve.Equals("ready")).After(0),
-		verity.Do("records the independent check", func(context.Context, verity.Actor) error {
-			continued = true
-			return nil
-		}),
+		recordIndependentCheck(),
 	)
 }
