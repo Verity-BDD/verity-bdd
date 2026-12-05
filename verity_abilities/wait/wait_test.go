@@ -30,6 +30,21 @@ func (q *staticQuestion[T]) AnsweredBy(_ context.Context, _ core.Actor) (T, erro
 }
 func (q *staticQuestion[T]) Description() string { return "static value" }
 
+type readyAfterQuestion struct {
+	answers int
+	readyAt int
+}
+
+func (q *readyAfterQuestion) AnsweredBy(_ context.Context, _ core.Actor) (string, error) {
+	q.answers++
+	if q.answers >= q.readyAt {
+		return "ready", nil
+	}
+	return "waiting", nil
+}
+
+func (q *readyAfterQuestion) Description() string { return "eventually ready" }
+
 func TestPublicUntil_ConditionMet(t *testing.T) {
 	t.Parallel()
 	q := &staticQuestion[string]{value: "ready"}
@@ -97,17 +112,42 @@ func TestPublicUntilReceived_ChainedFor(t *testing.T) {
 	}
 }
 
-func TestPublicUntil_ChainedForAndCheckingEvery(t *testing.T) {
+func TestPublicUntil_ForSetsTimeout(t *testing.T) {
 	t.Parallel()
-	q := &staticQuestion[int]{value: 0}
-	activity := wait.Until(q, verity_expectations.Equals(1)).
-		For(50 * time.Millisecond).
+	activity := wait.Until(&staticQuestion[int]{value: 0}, verity_expectations.Equals(1)).
+		For(100 * time.Millisecond).
 		CheckingEvery(5 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
 
-	err := activity.PerformAs(context.Background(), &testActor{})
+	err := activity.PerformAs(ctx, &testActor{})
+	elapsed := time.Since(start)
 
 	if err == nil {
 		t.Fatal("expected timeout error, got nil")
+	}
+	if elapsed > time.Second {
+		t.Fatalf("For(100ms) did not shorten timeout, elapsed: %v", elapsed)
+	}
+}
+
+func TestPublicUntil_CheckingEveryControlsPolling(t *testing.T) {
+	t.Parallel()
+	q := &readyAfterQuestion{readyAt: 3}
+	activity := wait.Until(q, verity_expectations.Equals("ready")).
+		For(time.Second).
+		CheckingEvery(10 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+
+	err := activity.PerformAs(ctx, &testActor{})
+
+	if err != nil {
+		t.Fatalf("expected condition to be polled until ready, got %v", err)
+	}
+	if q.answers != q.readyAt {
+		t.Fatalf("expected %d polls, got %d", q.readyAt, q.answers)
 	}
 }
 
