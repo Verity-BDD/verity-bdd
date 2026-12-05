@@ -35,3 +35,12 @@ func TestWaitAPIContractChainingCompiles(t *testing.T) {
 		For(30 * time.Second).
 		CheckingEvery(1 * time.Second)
 }
+
+func TestWaitAndStopIfFailedChainingCompiles(t *testing.T) {
+	t.Parallel()
+	q := answerable.ValueOf("ready")
+	_ = wait.Until(q, ve.Equals("ready")).
+		AndStopIfFailed().
+		For(30 * time.Second).
+		CheckingEvery(1 * time.Second)
+}

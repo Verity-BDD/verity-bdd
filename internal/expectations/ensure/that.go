@@ -55,7 +55,7 @@ func (e *EnsureActivity[T]) PerformAs(ctx context.Context, actor core.Actor) err
 	return nil
 }
 
-// FailureMode returns the failure mode for ensure activities (default: FailFast)
+// FailureMode returns the failure mode for ensure activities (default: ErrorButContinue)
 func (e *EnsureActivity[T]) FailureMode() core.FailureMode {
 	return core.NonCritical()
 }
