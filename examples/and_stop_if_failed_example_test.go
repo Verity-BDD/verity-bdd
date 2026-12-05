@@ -14,7 +14,7 @@ import (
 
 func TestWaitUntilAndStopIfFailedExample(t *testing.T) {
 	test := verity.NewVerityTestWithContext(context.Background(), t)
-	fulfilmentCoordinator := test.ActorCalled("Fulfilment coordinator").WhoCan(take_notes.UsingEmptyNotepad())
+	fulfillmentCoordinator := test.ActorCalled("Fulfillment coordinator").WhoCan(take_notes.UsingEmptyNotepad())
 	shipmentStatus := verity.QuestionAbout("shipment status", func(context.Context, verity.Actor) (string, error) {
 		return "dispatched", nil
 	})
@@ -23,7 +23,7 @@ func TestWaitUntilAndStopIfFailedExample(t *testing.T) {
 		take_notes.TakeNoteOf(true).As("shipment prepared for delivery"),
 	)
 
-	fulfilmentCoordinator.AttemptsTo(
+	fulfillmentCoordinator.AttemptsTo(
 		wait.Until(shipmentStatus, expectations.Equals("dispatched")).
 			For(5*time.Second).
 			CheckingEvery(250*time.Millisecond).
