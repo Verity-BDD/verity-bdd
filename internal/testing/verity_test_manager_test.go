@@ -28,6 +28,14 @@ type sceneDefaultAbility struct {
 	owner string
 }
 
+type unrelatedCollectionAbility struct {
+	values map[string]any
+}
+
+func (a *unrelatedCollectionAbility) All() map[string]any {
+	return a.values
+}
+
 type countingReporter struct {
 	finishCount atomic.Int64
 }
@@ -367,6 +375,53 @@ func TestVerityTestAddsNotesAttachmentOnFailure(t *testing.T) {
 	notebook := ability.(*take_notes.TakeNotesAbility)
 	notebook.Set("token", "secret")
 	notebook.Set("count", 3)
+
+	test.Shutdown()
+}
+
+func TestVerityTestOmitsNotesAttachmentWhenNotebooksAreEmpty(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	mockReporter := reportingMocks.NewMockReporter(ctrl)
+
+	mockReporter.EXPECT().OnTestStart(t.Name())
+	mockReporter.EXPECT().OnTestFinish(gomock.Any()).Do(func(result reporting.TestResult) {
+		require.Empty(t, result.Attachments())
+	})
+
+	test := NewVerityTestWithReporter(context.Background(), t, mockReporter)
+	test.ActorCalled("Empty").WhoCan(take_notes.UsingEmptyNotepad())
+
+	test.Shutdown()
+}
+
+func TestVerityTestCollectsNotesAcrossUnrelatedAbilitiesAndActors(t *testing.T) {
+	t.Parallel()
+	ctrl := gomock.NewController(t)
+	mockReporter := reportingMocks.NewMockReporter(ctrl)
+
+	mockReporter.EXPECT().OnTestStart(t.Name())
+	mockReporter.EXPECT().OnTestFinish(gomock.Any()).Do(func(result reporting.TestResult) {
+		attachments := result.Attachments()
+		require.Len(t, attachments, 1)
+
+		var payload map[string]map[string]any
+		require.NoError(t, json.Unmarshal(attachments[0].Content, &payload))
+		require.Equal(t, map[string]map[string]any{
+			"Alex": {"region": "west"},
+			"Sam":  {"token": "secret"},
+		}, payload)
+	})
+
+	test := NewVerityTestWithReporter(context.Background(), t, mockReporter)
+	test.ActorCalled("Sam").WhoCan(
+		&unrelatedCollectionAbility{values: map[string]any{"leak": "not a note"}},
+		take_notes.Using(take_notes.NotepadWith(map[string]any{"token": "secret"})),
+	)
+	test.ActorCalled("Alex").WhoCan(
+		take_notes.Using(take_notes.NotepadWith(map[string]any{"region": "west"})),
+	)
+	test.ActorCalled("Empty").WhoCan(take_notes.UsingEmptyNotepad())
 
 	test.Shutdown()
 }
