@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -58,6 +59,10 @@ func TestNewVerityTest_ConfiguredByScene(t *testing.T) {
 		Context:  sceneCtx,
 		Reporter: mockReporter,
 		DefaultAbilities: []DefaultAbilityFactory{
+			nil,
+			func(string) abilities.Ability {
+				return nil
+			},
 			func(actorName string) abilities.Ability {
 				return &sceneDefaultAbility{owner: actorName}
 			},
@@ -75,11 +80,13 @@ func TestNewVerityTest_ConfiguredByScene(t *testing.T) {
 	test := NewVerityTest(mockTestContext, scene)
 	actor := test.ActorCalled("Sam")
 
+	require.Same(t, sceneCtx, test.Context())
 	require.Same(t, sceneCtx, actor.Context())
 
 	ability, err := actor.AbilityTo(&sceneDefaultAbility{})
 	require.NoError(t, err)
 	require.Equal(t, "Sam", ability.(*sceneDefaultAbility).owner)
+	require.Equal(t, []abilities.Ability{ability}, actor.(*testActor).abilities)
 
 	test.Shutdown()
 }
@@ -234,7 +241,7 @@ func TestVerityTestLifecycleReporting(t *testing.T) {
 	mockReporter.EXPECT().OnTestFinish(gomock.Any()).Do(func(result reporting.TestResult) {
 		require.Equal(t, "TestExample", result.Name())
 		require.Equal(t, reporting.StatusPassed, result.Status())
-		require.True(t, result.Duration() >= 0)
+		require.Greater(t, result.Duration(), 0.0)
 		require.NoError(t, result.Error())
 	})
 
@@ -247,6 +254,7 @@ func TestVerityTestLifecycleReporting(t *testing.T) {
 	test := NewVerityTestWithReporter(ctx, mockTestContext, mockReporter)
 
 	// Simulate test end
+	time.Sleep(time.Millisecond)
 	test.Shutdown()
 }
 
