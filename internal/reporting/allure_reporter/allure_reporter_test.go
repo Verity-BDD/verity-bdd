@@ -89,6 +89,41 @@ func TestAllureReporter_WritesResultFile(t *testing.T) {
 	require.Greater(t, result.Stop, result.Start)
 }
 
+func TestAllureReporter_RecordsDurationInMilliseconds(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name               string
+		durationSeconds    float64
+		expectedDurationMs int64
+	}{
+		{name: "fractional seconds", durationSeconds: 1.234, expectedDurationMs: 1234},
+		{name: "one second", durationSeconds: 1, expectedDurationMs: 1000},
+		{name: "zero duration", durationSeconds: 0, expectedDurationMs: 1},
+		{name: "negative duration", durationSeconds: -1, expectedDurationMs: 1},
+		{name: "positive sub-millisecond duration", durationSeconds: 0.0005, expectedDurationMs: 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			resultsDir := t.TempDir()
+			reporter := NewAllureReporterWithDir(resultsDir)
+			reporter.OnTestStart("TimestampTest")
+			reporter.OnTestFinish(&stubResult{
+				name:     "TimestampTest",
+				status:   reporting.StatusPassed,
+				duration: tc.durationSeconds,
+			})
+
+			result := readSingleResultFile(t, resultsDir)
+			require.Equal(t, tc.expectedDurationMs, result.Stop-result.Start)
+			require.Greater(t, result.Stop, result.Start)
+		})
+	}
+}
+
 func TestAllureReporter_WritesTestMetadata(t *testing.T) {
 	t.Parallel()
 
