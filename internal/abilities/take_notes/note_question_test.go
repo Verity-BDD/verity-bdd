@@ -30,6 +30,9 @@ func TestNoteQuestionErrorsWhenMissing(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected error when note missing")
 	}
+	if err.Error() != `note "missing" not found` {
+		t.Fatalf("expected missing note error, got %q", err)
+	}
 }
 
 func TestNoteQuestionErrorsWhenNoAbility(t *testing.T) {
