@@ -79,3 +79,41 @@ func TestConsoleReporterPrintsAttachmentsOnFailure(t *testing.T) {
 	require.Contains(t, output, "Attachments:")
 	require.Contains(t, output, "- notes (application/json): {\"token\":\"secret\"}")
 }
+
+func TestConsoleReporterFormatsStepDescriptions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		description string
+		expected    string
+	}{
+		{name: "empty description", description: "", expected: ""},
+		{name: "actor marker only", description: "#actor ", expected: ""},
+		{name: "actor prefix", description: "#actor creates checkout", expected: "Creates checkout"},
+		{name: "actor text without separator", description: "#actor", expected: "#actor"},
+		{name: "text shorter than actor prefix", description: "#acto ", expected: "#acto "},
+		{name: "ASCII lower bound", description: "acts", expected: "Acts"},
+		{name: "ASCII upper bound", description: "zips", expected: "Zips"},
+		{name: "single ASCII lowercase", description: "a", expected: "A"},
+		{name: "lowercase before uppercase", description: "aA", expected: "AA"},
+		{name: "lowercase before punctuation", description: "a{", expected: "A{"},
+		{name: "before ASCII lowercase", description: "`acts", expected: "`acts"},
+		{name: "after ASCII lowercase", description: "{acts", expected: "{acts"},
+		{name: "already capitalized", description: "Acts", expected: "Acts"},
+		{name: "non-ASCII lowercase", description: "éclair", expected: "éclair"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			reporter := NewConsoleReporter()
+			reporter.SetOutput(&buf)
+
+			reporter.OnStepFinish(&stubResult{name: tt.description})
+
+			require.Equal(t, "✅ "+tt.expected+" (0.00s)\n", buf.String())
+		})
+	}
+}
