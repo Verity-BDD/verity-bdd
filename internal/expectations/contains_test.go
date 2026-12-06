@@ -80,3 +80,68 @@ func TestContainsKeyAnswerTo_FailsWhenKeyNotFound(t *testing.T) {
 	err := expectations.ContainsKeyAnswerTo(mockQ).Evaluate(context.Background(), nil, map[string]interface{}{"name": "Alice"})
 	require.Error(t, err)
 }
+
+func TestContainsSubstring_DescribesExpectedSubstring(t *testing.T) {
+	t.Parallel()
+
+	description := expectations.ContainsSubstring("world").Description()
+
+	assert.Equal(t, "contains 'world'", description)
+}
+
+func TestContainsSubstring_EvaluatesActualValue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		actual      string
+		expectedErr string
+	}{
+		{name: "empty", actual: "", expectedErr: "expected string to contain 'world', but got empty string"},
+		{name: "present", actual: "hello world"},
+		{name: "absent", actual: "hello there", expectedErr: "expected string to contain 'world', but got 'hello there'"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := expectations.ContainsSubstring("world").Evaluate(context.Background(), nil, tt.actual)
+
+			if tt.expectedErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.EqualError(t, err, tt.expectedErr)
+		})
+	}
+}
+
+func TestContainsKey_EvaluatesActualValue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		actual      interface{}
+		expectedErr string
+	}{
+		{name: "empty", actual: map[string]interface{}{}, expectedErr: "expected map to contain key 'name'"},
+		{name: "wrong shape", actual: "Alice", expectedErr: "expected a map, but got string"},
+		{name: "present", actual: map[string]interface{}{"name": "Alice"}},
+		{name: "absent", actual: map[string]interface{}{"age": 42}, expectedErr: "expected map to contain key 'name'"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := expectations.ContainsKey("name").Evaluate(context.Background(), nil, tt.actual)
+
+			if tt.expectedErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.EqualError(t, err, tt.expectedErr)
+		})
+	}
+}
