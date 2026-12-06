@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -13,14 +16,37 @@ func TestQuestionsErrorWhenNoResponse(t *testing.T) {
 	ab := Using(http.DefaultClient)
 	actor := newStubActor("no-response", context.Background(), ab)
 
-	if _, err := LastResponseStatusQ.AnsweredBy(context.Background(), actor); err == nil {
-		t.Fatalf("expected error when no response available")
+	tests := map[string]func() error{
+		"status": func() error {
+			_, err := LastResponseStatusQ.AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"body": func() error {
+			_, err := LastResponseBodyQ.AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"header": func() error {
+			_, err := LastResponseHeader("X-Test").AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON body": func() error {
+			_, err := NewResponseBodyAsJSON[map[string]any]().AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON path": func() error {
+			_, err := LastResponseBodyAtJSONPath("message").AnsweredBy(context.Background(), actor)
+			return err
+		},
 	}
-	if _, err := LastResponseBodyQ.AnsweredBy(context.Background(), actor); err == nil {
-		t.Fatalf("expected error when no response available")
-	}
-	if _, err := LastResponseHeader("X-Test").AnsweredBy(context.Background(), actor); err == nil {
-		t.Fatalf("expected error when no response available")
+
+	for name, ask := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := ask()
+			if err == nil || !strings.Contains(err.Error(), "no response available") {
+				t.Fatalf("expected no-response error, got %v", err)
+			}
+		})
 	}
 }
 
@@ -148,4 +174,195 @@ func TestJSONPathTraversal(t *testing.T) {
 	if _, err := LastResponseBodyAtJSONPath("user.unknown").AnsweredBy(context.Background(), actor); err == nil {
 		t.Fatalf("expected unknown path error")
 	}
+}
+
+func TestResponseQuestionsRequireCallAnAPIAbility(t *testing.T) {
+	t.Parallel()
+	actor := newStubActor("without-api", context.Background())
+
+	tests := map[string]func() error{
+		"status": func() error {
+			_, err := LastResponseStatusQ.AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"body": func() error {
+			_, err := LastResponseBodyQ.AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"header": func() error {
+			_, err := LastResponseHeader("X-Test").AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON body": func() error {
+			_, err := NewResponseBodyAsJSON[map[string]any]().AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON path": func() error {
+			_, err := LastResponseBodyAtJSONPath("message").AnsweredBy(context.Background(), actor)
+			return err
+		},
+	}
+
+	for name, ask := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := ask()
+			if err == nil || !strings.Contains(err.Error(), "actor does not have the ability to call an API") {
+				t.Fatalf("expected missing-ability error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestResponseBodyQuestionsReportReadErrors(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("response body read failed")
+
+	tests := map[string]func(*stubActor) error{
+		"body": func(actor *stubActor) error {
+			_, err := LastResponseBodyQ.AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON body": func(actor *stubActor) error {
+			_, err := NewResponseBodyAsJSON[map[string]any]().AnsweredBy(context.Background(), actor)
+			return err
+		},
+		"JSON path": func(actor *stubActor) error {
+			_, err := LastResponseBodyAtJSONPath("message").AnsweredBy(context.Background(), actor)
+			return err
+		},
+	}
+
+	for name, ask := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			actor := newActorWithResponse(t, &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       &errorReadCloser{err: readErr},
+			})
+
+			if err := ask(actor); !errors.Is(err, readErr) {
+				t.Fatalf("expected wrapped response read error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestQuestionDescriptions(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		actual string
+		want   string
+	}{
+		"status": {actual: LastResponseStatusQ.Description(), want: "the last response status code"},
+		"body":   {actual: LastResponseBodyQ.Description(), want: "the last response body"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if test.actual != test.want {
+				t.Fatalf("expected description %q, got %q", test.want, test.actual)
+			}
+		})
+	}
+}
+
+func TestLastResponseHeaderReturnsRequestedHeader(t *testing.T) {
+	t.Parallel()
+	actor := newActorWithResponse(t, &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"X-Request-Id": []string{"request-42"}},
+		Body:       io.NopCloser(strings.NewReader("")),
+	})
+
+	answer, err := LastResponseHeader("X-Request-ID").AnsweredBy(context.Background(), actor)
+	if err != nil {
+		t.Fatalf("expected header question to succeed: %v", err)
+	}
+	if answer != "request-42" {
+		t.Fatalf("expected requested header value, got %q", answer)
+	}
+}
+
+func TestJSONPathReportsInvalidJSON(t *testing.T) {
+	t.Parallel()
+	actor := newActorWithResponse(t, &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader("not JSON")),
+	})
+
+	if _, err := LastResponseBodyAtJSONPath("message").AnsweredBy(context.Background(), actor); err == nil ||
+		!strings.Contains(err.Error(), "failed to parse JSON response") {
+		t.Fatalf("expected invalid-JSON error, got %v", err)
+	}
+}
+
+func TestJSONPathArrayIndexBoundaries(t *testing.T) {
+	t.Parallel()
+	actor := newActorWithResponse(t, &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(`{"items":[{"id":1},{"id":2}]}`)),
+	})
+
+	firstID, err := LastResponseBodyAtJSONPath("items.0.id").AnsweredBy(context.Background(), actor)
+	if err != nil {
+		t.Fatalf("expected zero index to succeed: %v", err)
+	}
+	if firstID != float64(1) {
+		t.Fatalf("expected first item ID, got %#v", firstID)
+	}
+
+	// These subtests intentionally share the response body and therefore run serially.
+	for _, path := range []string{"items.invalid", "items.-1", "items.2"} { //nolint:paralleltest
+		t.Run(path, func(t *testing.T) {
+			if _, err := LastResponseBodyAtJSONPath(path).AnsweredBy(context.Background(), actor); err == nil {
+				t.Fatalf("expected path %q to return an index error", path)
+			}
+		})
+	}
+}
+
+type errorReadCloser struct {
+	err error
+}
+
+func (r *errorReadCloser) Read([]byte) (int, error) {
+	return 0, r.err
+}
+
+func (r *errorReadCloser) Close() error {
+	return nil
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+func newActorWithResponse(t *testing.T, response *http.Response) *stubActor {
+	t.Helper()
+
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return response, nil
+	})}
+	ab := Using(client)
+	req, err := http.NewRequest(http.MethodGet, "http://example.test", nil)
+	if err != nil {
+		t.Fatalf("failed to build request: %v", err)
+	}
+	resp, err := ab.SendRequest(req, context.Background())
+	if err != nil {
+		t.Fatalf("failed to store response: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = resp.Body.Close()
+	})
+
+	return newStubActor("response-reader", context.Background(), ab)
 }
