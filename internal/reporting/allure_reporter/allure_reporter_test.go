@@ -314,6 +314,83 @@ func TestAllureReporter_WritesStepAttachments(t *testing.T) {
 	require.JSONEq(t, `{"status":200}`, string(payload))
 }
 
+func TestAllureReporter_WritesResultWithRestrictivePermissions(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := filepath.Join(t.TempDir(), "allure-results")
+	r := NewAllureReporterWithDir(resultsDir)
+
+	r.OnTestStart("PermissionTest")
+	r.OnTestFinish(&stubResult{name: "PermissionTest", status: reporting.StatusPassed})
+
+	dirInfo, err := os.Stat(resultsDir)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o750), dirInfo.Mode().Perm())
+
+	entries, err := os.ReadDir(resultsDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	resultInfo, err := entries[0].Info()
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), resultInfo.Mode().Perm())
+}
+
+func TestAllureReporter_WritesAttachmentWithRestrictivePermissions(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := filepath.Join(t.TempDir(), "allure-results")
+	r := NewAllureReporterWithDir(resultsDir)
+
+	r.OnTestStart("AttachmentPermissionTest")
+	r.OnTestFinish(&stubResult{
+		name:   "AttachmentPermissionTest",
+		status: reporting.StatusPassed,
+		attachments: []reporting.Attachment{{
+			Name:        "evidence",
+			ContentType: "text/plain",
+			Content:     []byte("classified"),
+		}},
+	})
+
+	dirInfo, err := os.Stat(resultsDir)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o750), dirInfo.Mode().Perm())
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Len(t, result.Attachments, 1)
+	attachmentInfo, err := os.Stat(filepath.Join(resultsDir, result.Attachments[0].Source))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), attachmentInfo.Mode().Perm())
+}
+
+func TestAllureReporter_OmitsStepAttachmentWhenItsFileCannotBeWritten(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := filepath.Join(t.TempDir(), "allure-results")
+	require.NoError(t, os.WriteFile(resultsDir, []byte("not a directory"), 0o600))
+	r := NewAllureReporterWithDir(resultsDir)
+
+	r.OnTestStart("FailedAttachmentTest")
+	r.OnStepStart("captures evidence")
+	r.OnStepFinish(&stubResult{
+		name:   "captures evidence",
+		status: reporting.StatusPassed,
+		attachments: []reporting.Attachment{{
+			Name:        "evidence",
+			ContentType: "text/plain",
+			Content:     []byte("unwritten"),
+		}},
+	})
+
+	require.NoError(t, os.Remove(resultsDir))
+	require.NoError(t, os.Mkdir(resultsDir, 0o750))
+	r.OnTestFinish(&stubResult{name: "FailedAttachmentTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Len(t, result.Steps, 1)
+	require.Empty(t, result.Steps[0].Attachments)
+}
+
 type expectedResultFile struct {
 	UUID          string               `json:"uuid"`
 	Name          string               `json:"name"`
