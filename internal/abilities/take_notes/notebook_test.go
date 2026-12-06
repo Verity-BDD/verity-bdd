@@ -140,6 +140,24 @@ func TestUsingReusesProvidedNotepad(t *testing.T) {
 	}
 }
 
+func TestUsingNilCreatesUsableNotepad(t *testing.T) {
+	t.Parallel()
+	ability := take_notes.Using(nil)
+	takeNotesAbility, ok := ability.(*take_notes.TakeNotesAbility)
+	if !ok {
+		t.Fatalf("expected *TakeNotesAbility, got %T", ability)
+	}
+
+	takeNotesAbility.Set("token", "abc")
+	value, err := takeNotesAbility.Get("token")
+	if err != nil {
+		t.Fatalf("expected default notepad to store notes, got error: %v", err)
+	}
+	if value != "abc" {
+		t.Fatalf("expected abc, got %v", value)
+	}
+}
+
 func TestNotepadWithCopiesInitialValues(t *testing.T) {
 	t.Parallel()
 	initial := map[string]any{
