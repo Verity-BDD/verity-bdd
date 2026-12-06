@@ -30,6 +30,36 @@ func TestContainsSubstringAnswerToMatchesQuestionAnswer(t *testing.T) {
 	}
 }
 
+func TestContainsKeyAnswerToMatchesQuestionAnswer(t *testing.T) {
+	t.Parallel()
+
+	question := answerable.ValueOf("name")
+	err := ve.ContainsKeyAnswerTo(question).Evaluate(context.Background(), nil, map[string]interface{}{"name": "Alice"})
+	if err != nil {
+		t.Fatalf("expected map to contain question answer as key: %v", err)
+	}
+}
+
+func TestIsGreaterThanAnswerToComparesQuestionAnswer(t *testing.T) {
+	t.Parallel()
+
+	question := answerable.ValueOf[interface{}](int(5))
+	err := ve.IsGreaterThanAnswerTo(question).Evaluate(context.Background(), nil, int(10))
+	if err != nil {
+		t.Fatalf("expected value to be greater than question answer: %v", err)
+	}
+}
+
+func TestIsLessThanAnswerToComparesQuestionAnswer(t *testing.T) {
+	t.Parallel()
+
+	question := answerable.ValueOf[interface{}](int(5))
+	err := ve.IsLessThanAnswerTo(question).Evaluate(context.Background(), nil, int(2))
+	if err != nil {
+		t.Fatalf("expected value to be less than question answer: %v", err)
+	}
+}
+
 func TestIncludesFindsOnlyElement(t *testing.T) {
 	t.Parallel()
 
