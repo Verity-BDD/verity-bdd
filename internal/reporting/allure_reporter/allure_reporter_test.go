@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -47,6 +48,128 @@ func (sr *stubResult) Error() error {
 
 func (sr *stubResult) Attachments() []reporting.Attachment {
 	return sr.attachments
+}
+
+func TestAllureReporter_IgnoresEventsBeforeTestStart(t *testing.T) {
+	t.Parallel()
+
+	reporter := NewAllureReporterWithDir(t.TempDir())
+
+	require.NotPanics(t, func() {
+		reporter.OnLog(reporting.LogEntry{Values: []string{"orphaned log"}})
+		reporter.OnStepStart("orphaned start")
+		reporter.OnStepFinish(&stubResult{name: "orphaned finish", status: reporting.StatusPassed})
+	})
+}
+
+func TestAllureReporter_IgnoresLogWithoutOpenStep(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("LogTest")
+
+	require.NotPanics(t, func() {
+		reporter.OnLog(reporting.LogEntry{Values: []string{"orphaned log"}})
+	})
+
+	reporter.OnTestFinish(&stubResult{name: "LogTest", status: reporting.StatusPassed})
+	result := readSingleResultFile(t, resultsDir)
+	require.Empty(t, result.Attachments)
+}
+
+func TestAllureReporter_RecordsStepFinishWithoutStart(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("FinishOnlyTest")
+	reporter.OnStepFinish(&stubResult{name: "finish-only step", status: reporting.StatusPassed})
+	reporter.OnTestFinish(&stubResult{name: "FinishOnlyTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Len(t, result.Steps, 1)
+	require.Equal(t, "finish-only step", result.Steps[0].Name)
+	require.Greater(t, result.Steps[0].Stop, result.Steps[0].Start)
+}
+
+func TestAllureReporter_UsesStartedStepNameAsFallback(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("FallbackStepNameTest")
+	reporter.OnStepStart("started step name")
+	reporter.OnStepFinish(&stubResult{status: reporting.StatusPassed})
+	reporter.OnTestFinish(&stubResult{name: "FallbackStepNameTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Equal(t, "started step name", result.Steps[0].Name)
+}
+
+func TestAllureReporter_PreservesFinishedStepName(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("ExplicitStepNameTest")
+	reporter.OnStepStart("started step name")
+	reporter.OnStepFinish(&stubResult{name: "finished step name", status: reporting.StatusPassed})
+	reporter.OnTestFinish(&stubResult{name: "ExplicitStepNameTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Equal(t, "finished step name", result.Steps[0].Name)
+}
+
+func TestAllureReporter_UsesStepStartTimestamp(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("StepTimestampTest")
+	reporter.OnStepStart("long-running step")
+	latestStart := time.Now().UnixMilli()
+	time.Sleep(20 * time.Millisecond)
+	reporter.OnStepFinish(&stubResult{name: "long-running step", status: reporting.StatusPassed})
+	reporter.OnTestFinish(&stubResult{name: "StepTimestampTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.LessOrEqual(t, result.Steps[0].Start, latestStart)
+}
+
+func TestAllureReporter_WritesResultWithoutTestStart(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestFinish(&stubResult{name: "FinishOnlyTest", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Equal(t, "FinishOnlyTest", result.Name)
+}
+
+func TestAllureReporter_UsesFinishedTestNameAsFallback(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("")
+	reporter.OnTestFinish(&stubResult{name: "finished test name", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Equal(t, "finished test name", result.Name)
+}
+
+func TestAllureReporter_PreservesStartedTestName(t *testing.T) {
+	t.Parallel()
+
+	resultsDir := t.TempDir()
+	reporter := NewAllureReporterWithDir(resultsDir)
+	reporter.OnTestStart("started test name")
+	reporter.OnTestFinish(&stubResult{name: "finished test name", status: reporting.StatusPassed})
+
+	result := readSingleResultFile(t, resultsDir)
+	require.Equal(t, "started test name", result.Name)
 }
 
 func TestAllureReporterAttachesLogToNestedOpenStep(t *testing.T) {
