@@ -3,6 +3,7 @@ package wait_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,19 @@ func TestPublicUntil_ConditionMet(t *testing.T) {
 
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
+	}
+}
+
+func TestPublicUntilReceived_DescriptionIdentifiesChannelWait(t *testing.T) {
+	t.Parallel()
+	activity := wait.UntilReceived(make(chan string))
+
+	description := strings.ToLower(activity.Description())
+
+	for _, concept := range []string{"wait", "receive", "channel"} {
+		if !strings.Contains(description, concept) {
+			t.Errorf("expected description to identify waiting to receive from a channel; missing %q in %q", concept, description)
+		}
 	}
 }
 
