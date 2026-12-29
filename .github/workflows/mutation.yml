@@ -1,0 +1,89 @@
+name: Scoped mutation testing
+
+on:
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Mutate changed code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify checkout identity
+        run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+
+      - name: Test mutation workflow contract
+        run: python3 -m unittest discover -s .github/scripts/mutation/tests -p 'test_*.py' -v
+
+      - name: Setup mutation Go toolchain
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.26.10'
+
+      - name: Install gomutants
+        run: go install github.com/gomutants/gomutants@1f168cd748ccd813f1b5c6a508f54c5a8724cdbe
+
+      - name: Detect wait package changes
+        id: wait-changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show-ref --verify "refs/remotes/origin/${GITHUB_BASE_REF}"
+          merge_base=$(git merge-base HEAD "origin/${GITHUB_BASE_REF}")
+          if git diff --quiet "$merge_base" HEAD -- verity_abilities/wait/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mutate changed code
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mutation-reports
+          gomutants --changed-since "origin/${GITHUB_BASE_REF}" --workers 4 --timeout-min 4s --threshold-efficacy 100 --output mutation-reports/changed-code.json ./...
+
+      - name: Mutate full wait package
+        if: always() && steps.wait-changes.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p mutation-reports
+          gomutants --workers 4 --timeout-min 4s --threshold-efficacy 100 --output mutation-reports/wait-package.json ./verity_abilities/wait
+
+      - name: Report missing mutation output
+        if: always()
+        shell: bash
+        env:
+          WAIT_CHANGED: ${{ steps.wait-changes.outputs.changed }}
+        run: |
+          set -euo pipefail
+          expected=(changed-code.json)
+          if [[ "$WAIT_CHANGED" == "true" ]]; then
+            expected+=(wait-package.json)
+          fi
+          for report in "${expected[@]}"; do
+            if [[ ! -f "mutation-reports/$report" ]]; then
+              printf '::warning::Expected mutation report was not produced: %s\n' "$report"
+              printf -- '- Missing mutation report: `%s`\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Upload mutation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-reports
+          path: mutation-reports/*.json
+          if-no-files-found: warn
+          retention-days: 30
